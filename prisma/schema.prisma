@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         UserRole  @default(ADMIN)
+  createdAt    DateTime  @default(now())
+  auditLogs    AuditLog[]
+}
+
+enum UserRole {
+  ADMIN
+  SECURITY_MANAGER
+  VIEWER
+}
+
+model Campaign {
+  id          String              @id @default(cuid())
+  name        String
+  description String?
+  status      CampaignStatus      @default(DRAFT)
+  templateId  String
+  template    EmailTemplate       @relation(fields: [templateId], references: [id])
+  recipients  CampaignRecipient[]
+  events      TrackingEvent[]
+  createdAt   DateTime            @default(now())
+  launchedAt  DateTime?
+}
+
+enum CampaignStatus {
+  DRAFT
+  TESTED
+  SENDING
+  SENT
+  FAILED
+}
+
+model Recipient {
+  id           String              @id @default(cuid())
+  email        String              @unique
+  name         String
+  department   String
+  employeeId   String?
+  title        String?
+  location     String?
+  managerEmail String?
+  campaigns    CampaignRecipient[]
+}
+
+model CampaignRecipient {
+  id          String          @id @default(cuid())
+  campaignId  String
+  recipientId String
+  token       String          @unique
+  sendStatus  SendStatus      @default(PENDING)
+  sentAt      DateTime?
+  error       String?
+  campaign    Campaign        @relation(fields: [campaignId], references: [id])
+  recipient   Recipient       @relation(fields: [recipientId], references: [id])
+  events      TrackingEvent[]
+
+  @@unique([campaignId, recipientId])
+}
+
+enum SendStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model EmailTemplate {
+  id         String     @id @default(cuid())
+  name       String
+  subject    String
+  senderName String
+  htmlBody   String
+  textBody   String
+  createdAt  DateTime   @default(now())
+  campaigns  Campaign[]
+}
+
+model TrackingEvent {
+  id                  String              @id @default(cuid())
+  campaignId          String
+  campaignRecipientId String
+  type                TrackingEventType
+  userAgent           String?
+  ipAddress           String?
+  createdAt           DateTime            @default(now())
+  campaign            Campaign            @relation(fields: [campaignId], references: [id])
+  campaignRecipient   CampaignRecipient   @relation(fields: [campaignRecipientId], references: [id])
+}
+
+enum TrackingEventType {
+  SENT
+  DELIVERY_FAILED
+  OPENED
+  LINK_CLICKED
+  ATTACHMENT_LINK_CLICKED
+  FORM_VIEWED
+  FORM_SUBMITTED
+  REPORTED
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  target    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
